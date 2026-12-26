@@ -11,7 +11,7 @@ a:hover,button:hover{opacity:.7}
 .paper{isolation:isolate;position:relative;overflow:hidden;padding:5.6svh var(--pad);background:radial-gradient(ellipse,#ffffff38,transparent 80%),repeating-linear-gradient(74deg,#7771,transparent 1px,transparent 13px,#7770 19px)}
 .paper:before{content:"";position:absolute;inset:0;background:url(grain.svg);z-index:-1}
 .dark .paper{background:radial-gradient(ellipse,#ffffff08,transparent)}
-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2;filter:blur(clamp(3px,.5vw,10px))}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2;filter:blur(clamp(2px,.32vw,7px))}
 #top,.pin{height:100svh;min-height:430px}
 header,nav,.base,.label,#index,.links a{display:flex;align-items:center}
 header,.base,.links a{justify-content:space-between}
@@ -36,7 +36,7 @@ h1,h2,p,h3{margin:0;font-weight:400}
 h1,.large{font-size:11.55vw;line-height:.95;letter-spacing:-.055em;text-transform:uppercase;pointer-events:none}
 h1{position:absolute;inset:50% var(--pad) auto;transform:translateY(-50%)}
 h1 span,.large span{display:block}
-h1 span:last-child,.large span:last-child{text-align:right}
+h1 span:last-of-type:not(.localization-line),h1 span:nth-last-child(2):has(+ .outgoing:last-child):not(.localization-line),.large span:last-child{text-align:right}
 h1 span{overflow:hidden;white-space:nowrap}
 h1 i{font-style:normal;display:inline-block;white-space:pre;animation:rise .75s cubic-bezier(.22,.72,.28,1) both;animation-delay:var(--delay)}
 @keyframes rise{from{transform:translateY(110%)}}
@@ -63,7 +63,7 @@ article p,dialog p{line-height:1.5;font-size:clamp(16px,1.4vw,26px);margin:20px 
 .more,em,form button{display:inline-block;border:1px solid;border-radius:50px;padding:11px 18px;font-style:normal}
 .art{width:min(100%,97svh);justify-self:center;transition:transform .4s;perspective:900px}
 .art:hover{opacity:1}
-.art svg{display:block;width:100%;border-radius:8px;box-shadow:0 22px 38px -16px #10102566;transition:transform .6s;transform:rotateX(var(--x,0deg)) rotateY(var(--y,0deg))}
+.art svg{display:block;width:100%;border-radius:8px;box-shadow:0 22px 38px -16px #10102566;transform-origin:center;will-change:transform}
 #index{gap:2vw}
 #index button{flex:1;border-top:1px solid var(--rule);padding:15px 0 8px;text-align:left;opacity:.6;font-weight:400}
 #index button[aria-current=true]{opacity:1;border-color:currentColor}
@@ -91,13 +91,15 @@ dialog::backdrop{background:#10101988;backdrop-filter:blur(8px)}
 html:has(dialog[open]){overflow:hidden}
 @media(pointer:fine){
 html:not(.still) body:has(#pointer:not([hidden])):not(:has(dialog[open])) *{cursor:none}
-#pointer{position:fixed;top:0;left:0;pointer-events:none;z-index:10;background:white;mix-blend-mode:difference;border-radius:50%;width:17px;height:17px;translate:-50% -50%;transition:scale .2s}
+#pointer{position:fixed;top:0;left:0;pointer-events:none;z-index:10;background:white;mix-blend-mode:difference;border-radius:50%;width:17px;height:17px;translate:-50% -50%;will-change:transform;transition:scale .2s}
 #pointer.over{scale:3}
 }
 .still{scroll-behavior:auto}
 .still *{animation:none!important;transition:none!important}
 .still #pointer,.still .meter{display:none}
 .still #intro{height:auto}
+.still .art svg{will-change:auto}
+@media(prefers-reduced-motion:reduce){html:not(.interactive){scroll-behavior:auto}html:not(.interactive) *{animation:none!important;transition:none!important}}
 @media(max-width:850px){
 .brand{font-size:25px}
 header nav{display:none}
@@ -122,7 +124,7 @@ article p{margin:10px 0 15px}
 .brand{font-size:21px}
 header,button,.label,.links{font-size:10px}
 h1,.large{font-size:17.6vw;line-height:1}
-h1 span:last-child,.large span:last-child{font-size:17vw}
+h1 span:last-of-type:not(.localization-line),h1 span:nth-last-child(2):has(+ .outgoing:last-child):not(.localization-line),.large span:last-child{font-size:17vw}
 .base{font-size:9px}
 #intro p{font-size:6vw}
 #count{margin-left:0}
@@ -151,7 +153,7 @@ h1{font-size:min(11.55vw,22vh)}
 #hint{display:none}
 #theme{bottom:19vh}
 }
-.dark canvas{filter:invert(1) blur(.5vw)}
+.dark canvas{filter:invert(1) blur(clamp(2px,.32vw,7px))}
 @media(max-width:850px){
   #hint{bottom:calc(10svh + 50px)}
   #motion{margin-right:112px}
@@ -209,3 +211,16 @@ html:not(.interactive) article{margin:4rem 0}
 html:not(.interactive) article h3{font-size:clamp(28px,4vw,48px)}
 html:not(.interactive) #top header nav{display:flex;flex-wrap:wrap;justify-content:flex-end}
 html:not(.interactive) .ticker div{animation:none}
+
+h1 .outgoing{position:absolute;left:0;right:0;top:0}
+h1 .outgoing:last-child{top:auto;bottom:0}
+h1 .outgoing i{animation-name:leave}
+@keyframes leave{to{transform:translateY(-110%)}}
+
+/* Keep the shorter AI line above the start of Localization during both phases. */
+h1 .ai-line{padding-left:14vw}
+h1 span.localization-line{font-size:.68em;text-align:left;padding-left:21vw}
+@media(max-width:600px){
+  h1 .ai-line{padding-left:0}
+  h1 span.localization-line{font-size:.66em;padding-left:4vw}
+}

@@ -33,14 +33,21 @@ function motion(on){
 $('#motion').onclick=()=>motion(still());
 const headings=[['Project','Manager'],['AI &','Localization']];
 let role=0;
-function heading(){
-  document.querySelectorAll('h1 span[aria-hidden]').forEach((line,row)=>{
+function heading(transition=false){
+  document.querySelectorAll('h1 span[aria-hidden]:not(.outgoing)').forEach((line,row)=>{
+    const outgoing=transition?line.cloneNode(true):null;
     line.innerHTML=[...headings[role][row]].map((c,i)=>'<i style="--delay:'+i*35+'ms">'+c+'</i>').join('');
-    line.style.fontSize=role&&row?'0.68em':'';
+    line.classList.toggle('ai-line',role===1&&row===0);
+    line.classList.toggle('localization-line',role===1&&row===1);
+    if(outgoing){
+      outgoing.classList.add('outgoing');
+      line.after(outgoing);
+      setTimeout(()=>outgoing.remove(),1050);
+    }
   });
 }
 heading();
-setInterval(()=>{if(!still()&&scrollY<innerHeight/2&&!document.hidden){role=1-role;heading()}},5800);
+setInterval(()=>{if(!still()&&scrollY<innerHeight/2&&!document.hidden){role=1-role;heading(true)}},5800);
 
 // Draw each work area as a series of contours in a different projection.
 function drawing(id){
@@ -94,6 +101,7 @@ function show(i){
   art.setAttribute('aria-label',i===4?'Team Manager at IGT Solutions. Satisfaction metrics improved by 15% and retention outcomes increased by 11%. View details':'View work details');
   $('.art svg').innerHTML=drawing([4,2,1,0,3][i]);
   tabs.forEach((b,j)=>b.setAttribute('aria-current',i===j));
+  stage.getAnimations().forEach(animation=>animation.cancel());
   if(!still())stage.animate([{opacity:.25,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:490,easing:'ease-out'});
 }
 art.onclick=$('.more').onclick=()=>{
@@ -104,36 +112,83 @@ art.onclick=$('.more').onclick=()=>{
   modal.showModal();
 };
 modal.onclick=e=>{if(e.target===modal)modal.close()};
+// Ease from the current orientation instead of restarting a CSS transition on each event.
+const card=$('.art svg'),pointer=$('#pointer'),intro=$('#intro');
+let tiltFrame,tiltTime=0,aim,x=0,y=0;
+function tilt(now){
+  const dt=tiltTime?Math.min(50,now-tiltTime):16;
+  tiltTime=now;
+  let pitch=0,yaw=0;
+  if(aim){
+    const r=art.getBoundingClientRect();
+    pitch=(.5-(aim.y-r.top)/r.height)*9;
+    yaw=((aim.x-r.left)/r.width-.5)*12;
+  }
+  const mix=1-Math.exp(-dt/(aim?62:115));
+  x+=(pitch-x)*mix;
+  y+=(yaw-y)*mix;
+  const moving=Math.abs(pitch-x)+Math.abs(yaw-y)>.015;
+  if(!moving){x=pitch;y=yaw;tiltTime=0}
+  card.style.transform=x||y?'rotateX('+x+'deg) rotateY('+y+'deg)':'';
+  tiltFrame=moving?requestAnimationFrame(tilt):0;
+}
+function pointAt(target){
+  aim=target;
+  if(!tiltFrame&&!still())tiltFrame=requestAnimationFrame(tilt);
+}
 art.onpointermove=e=>{
-  if(still())return;
-  const rect=art.getBoundingClientRect();
-  art.style.setProperty('--x',(0.5-(e.clientY-rect.top)/rect.height)*12+'deg');
-  art.style.setProperty('--y',((e.clientX-rect.left)/rect.width-.5)*16+'deg');
+  if(!still()&&e.pointerType!=='touch')pointAt({x:e.clientX,y:e.clientY});
 };
-art.onpointerleave=()=>art.removeAttribute('style');
+art.onpointerleave=()=>pointAt(null);
+document.addEventListener('motionchange',()=>{
+  if(!still())return;
+  document.querySelectorAll('.outgoing').forEach(line=>line.remove());
+  cancelAnimationFrame(tiltFrame);
+  tiltFrame=tiltTime=x=y=0;
+  aim=null;
+  card.style.transform='';
+  pointer.hidden=true;
+  stage.getAnimations().forEach(animation=>animation.cancel());
+});
+
+// Measure before writing styles and leave the introduction alone outside its range.
+let progress=-1;
 function update(){
-  const away=scrollY>innerHeight*.62 && $('#contact').getBoundingClientRect().top>90;
+  const offset=scrollY;
+  const away=offset>innerHeight*.62 && $('#contact').getBoundingClientRect().top>90;
+  const length=intro.offsetHeight-$('.pin').offsetHeight;
+  const p=length?Math.min(1,Math.max(0,(offset-intro.offsetTop)/length)):1;
+  const distance=travel(),start=work.offsetTop;
   root.classList.toggle('away',away);
-  const intro=$('#intro'), length=intro.offsetHeight-$('.pin').offsetHeight;
-  const p=length?Math.min(1,Math.max(0,(scrollY-intro.offsetTop)/length)):1;
-  intro.style.setProperty('--progress',p*100+'%');
-  words.forEach((w,i)=>w.style.opacity=Math.min(1,Math.max(.15,p*2.1-i/words.length)));
-  if(travel()>0)show(Math.max(0,Math.min(projects.length-1,Math.floor((scrollY-work.offsetTop)*projects.length/travel()))));
+  if(progress!==p){
+    progress=p;
+    intro.style.setProperty('--progress',p*100+'%');
+    words.forEach((w,i)=>w.style.opacity=Math.min(1,Math.max(.15,p*2.1-i/words.length)));
+  }
+  if(distance>0)show(Math.max(0,Math.min(projects.length-1,Math.floor((offset-start)*projects.length/distance))));
   else if(current<0)show(0);
 }
 addEventListener('scroll',update,{passive:true});
 addEventListener('resize',update);
 root.classList.add('interactive');
-motion(!matchMedia('(prefers-reduced-motion: reduce)').matches);
-const pointer=$('#pointer');
-pointer.hidden=true;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+motion(!reduced.matches);
+reduced.addEventListener('change',e=>motion(!e.matches));
+
+let cursorFrame,cursorEvent;
 document.addEventListener('pointermove',e=>{
-  pointer.hidden=modal.open||e.pointerType!=='mouse';
-  pointer.style.left=e.clientX+'px';
-  pointer.style.top=e.clientY+'px';
-  pointer.classList.toggle('over',!!e.target.closest('a,button'));
-});
-document.documentElement.onpointerleave=()=>pointer.hidden=true;
+  if(still()||modal.open||e.pointerType!=='mouse'){pointer.hidden=true;return}
+  cursorEvent=e;
+  if(cursorFrame)return;
+  cursorFrame=requestAnimationFrame(()=>{
+    cursorFrame=0;
+    if(!cursorEvent||still()||modal.open)return;
+    pointer.style.transform='translate3d('+cursorEvent.clientX+'px,'+cursorEvent.clientY+'px,0)';
+    pointer.classList.toggle('over',!!cursorEvent.target.closest('a,button'));
+    if(pointer.hidden)pointer.hidden=false;
+  });
+},{passive:true});
+document.documentElement.onpointerleave=()=>{cursorEvent=null;pointer.hidden=true};
 const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');
 mark.setAttribute('viewBox','-200 -200 400 400');
 mark.setAttribute('aria-hidden','true');
