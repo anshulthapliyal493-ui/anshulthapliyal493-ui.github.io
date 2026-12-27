@@ -32,19 +32,62 @@ function motion(on){
 }
 $('#motion').onclick=()=>motion(still());
 const headings=[['Project','Manager'],['AI &','Localization']];
-let role=0;
+const title=$('h1'), lines=[...title.querySelectorAll('[aria-hidden]')];
+const contactTitle=$('footer .large');
+const contactLines=[...contactTitle.querySelectorAll('span')];
+contactTitle.setAttribute('aria-label',contactLines.map(line=>line.textContent).join(' '));
+for(const line of contactLines){
+  line.setAttribute('aria-hidden','true');
+  line.replaceChildren(...Array.from(line.textContent,c=>{
+    const letter=document.createElement('i');
+    letter.textContent=c;
+    return letter;
+  }));
+}
+let role=0, centers, activeHeading, lifted=[], settle;
+function focusLetters(event){
+  const next=[];
+  const hero=scrollY<innerHeight*.65;
+  const heading=hero?title:contactTitle;
+  if(event && !still() && (hero?!title.classList.contains('rolling'):event.target.closest('footer'))){
+    const bounds=heading.getBoundingClientRect();
+    if(activeHeading!==heading){centers=null;activeHeading=heading}
+    // Cache resting coordinates so the lift itself never changes the hit test.
+    centers??=(hero?lines:contactLines).flatMap(line=>[...line.children].map(letter=>{
+      const box=letter.getBoundingClientRect();
+      return {letter,x:box.left+box.width/2-bounds.left,y:box.top+box.height/2-bounds.top,h:box.height};
+    }));
+    for(const {letter,x,y,h} of centers){
+      const dx=(event.clientX-bounds.left-x)/h, dy=(event.clientY-bounds.top-y)/h;
+      const lift=(event.type==='pointerdown'?.23:.16)*h*Math.exp(-dx*dx*.85)*Math.min(1,Math.max(0,(.62-Math.abs(dy))*4));
+      if(lift>.2){
+        letter.style.translate='0 -'+lift.toFixed(2)+'px';
+        next.push(letter);
+      }
+    }
+  }
+  for(const letter of lifted)if(!next.includes(letter))letter.style.translate='';
+  lifted=next;
+}
 function heading(transition=false){
-  document.querySelectorAll('h1 span[aria-hidden]:not(.outgoing)').forEach((line,row)=>{
+  focusLetters();
+  centers=null;
+  title.classList.add('rolling');
+  lines.forEach((line,row)=>{
     const outgoing=transition?line.cloneNode(true):null;
-    line.innerHTML=[...headings[role][row]].map((c,i)=>'<i style="--delay:'+i*35+'ms">'+c+'</i>').join('');
+    line.innerHTML=[...headings[role][row]].map((c,i)=>'<i style="--delay:'+(row*175+i*42)+'ms">'+c+'</i>').join('');
     line.classList.toggle('ai-line',role===1&&row===0);
     line.classList.toggle('localization-line',role===1&&row===1);
     if(outgoing){
       outgoing.classList.add('outgoing');
       line.after(outgoing);
-      setTimeout(()=>outgoing.remove(),1050);
     }
   });
+  settle=setTimeout(()=>{
+    title.querySelectorAll('.outgoing').forEach(line=>line.remove());
+    title.classList.remove('rolling');
+    focusLetters(cursorEvent);
+  },1620);
 }
 heading();
 setInterval(()=>{if(!still()&&scrollY<innerHeight/2&&!document.hidden){role=1-role;heading(true)}},5800);
@@ -79,7 +122,7 @@ function drawing(id){
   return markup+'</g>';
 }
 let current=-1;
-const work=$('#work'), stage=$('.stage'), art=$('.art'), modal=$('dialog');
+const work=$('#work'), art=$('.art'), modal=$('dialog'), about=$('#about .large');
 const travel=()=>work.offsetHeight-$('#work .pin').offsetHeight;
 const tabs=projects.map((entry,i)=>{
   const name=entry.dataset.tab;
@@ -93,16 +136,107 @@ const tabs=projects.map((entry,i)=>{
   $('#index').append(button);
   return button;
 });
+// Paint one reusable soft-edged stamp. Only its size changes during a reveal.
+function prepareWash(){
+  const stamp=document.createElement('canvas');
+  stamp.width=320;
+  stamp.height=208;
+  const ctx=stamp.getContext('2d'), pixels=ctx.createImageData(320,208);
+  const {sin,cos,hypot}=Math;
+  for(let j=0;j<208;j++)for(let i=0;i<320;i++){
+    const x=i/160-1,y=j/104-1;
+    const u=x+.08*sin(9*y+sin(11*x)),v=y+.09*cos(10*x+sin(13*y));
+    const r=hypot(u,v)+.045*cos(28*u+3*sin(19*v))+.022*sin(62*v+3*cos(35*u));
+    pixels.data[(j*320+i)*4+3]=255*(.78-r)/.27;
+  }
+  ctx.putImageData(pixels,0,0);
+  art.style.setProperty('--wash','url('+stamp.toDataURL()+')');
+}
+for(const entry of projects){
+  const heading=entry.querySelector('h3');
+  heading.replaceChildren(...heading.textContent.split(' ').flatMap((word,i)=>{
+    const span=document.createElement('span');
+    span.textContent=word;
+    return i?[' ',span]:[span];
+  }));
+}
+let effects=[],previous,entered=false;
+function clearSwitch(){
+  effects.forEach(effect=>effect.cancel());
+  effects=[];
+  previous?.remove();
+  previous=null;
+  art.querySelectorAll('.plume').forEach(el=>el.remove());
+  $('.departing')?.remove();
+  art.classList.remove('bloom');
+}
+function reveal(i,old,direction=1){
+  if(!art.style.getPropertyValue('--wash'))prepareWash();
+  const animate=(el,frames,duration,delay=0,easing='cubic-bezier(.22,.65,.25,1)')=>{
+    const effect=el.animate(frames,{duration,delay,fill:'backwards',easing});
+    effects.push(effect);
+    return effect;
+  };
+  if(old){
+    previous=old;
+    art.prepend(old);
+    animate(old,[{opacity:1,scale:1},{opacity:.86,scale:.99,offset:.45},{opacity:0,scale:.955}],620,0,'ease-in-out').onfinish=()=>old.remove();
+  }
+  // Two currents run ahead of the picture, then drift past its edges independently.
+  for(const side of [1,-1]){
+    const ink=document.createElement('span');
+    ink.className='plume';
+    ink.ariaHidden='true';
+    card.before(ink);
+    const spin=side*direction;
+    animate(ink,[
+      {transform:'scale(.12)',opacity:0},
+      {transform:'rotate('+spin*9+'deg) scale(.96)',opacity:.85,offset:.32},
+      {transform:'translate('+spin*6+'%,3%) rotate('+spin*15+'deg) scale(1.17)',opacity:.44,offset:.55},
+      {transform:'translate('+spin*9+'%,5%) rotate('+spin*21+'deg) scale(1.32)',opacity:0}
+    ],1080,side===1?0:85,'linear').onfinish=()=>ink.remove();
+  }
+  art.classList.add('bloom');
+  const picture=animate(card,[
+    {maskSize:'2% 2%',scale:'.91',rotate:'y '+(-direction*11)+'deg'},
+    {maskSize:'122% 124%',scale:'.96',rotate:'y '+(-direction*6)+'deg',offset:.31},
+    {maskSize:'230% 240%',scale:'.994',rotate:'y '+(-direction*1.5)+'deg',offset:.63},
+    {maskSize:'420% 420%',scale:'1',rotate:'y 0deg'}
+  ],940,35,'cubic-bezier(.25,.42,.35,1)');
+  picture.onfinish=()=>{if(effects.includes(picture))art.classList.remove('bloom')};
+  const entry=projects[i];
+  const parts=[...entry.querySelectorAll('h3 span, small, p:first-of-type'),$('.more')];
+  parts.forEach((el,n)=>{
+    animate(el,[{opacity:0,filter:'blur(9px)',transform:'translateY('+direction*14+'px)'},
+      {opacity:1,filter:'blur(0)',transform:'none'}],540,170+n*58);
+  });
+}
 function show(i){
   if(i===current)return;
+  clearSwitch();
+  const switching=entered&&!still();
+  const direction=i>current?1:-1;
+  let old;
+  if(switching){
+    old=card.cloneNode(true);
+    old.classList.add('previous');
+    old.innerHTML=old.innerHTML.replace(/(id="|url\(#)(light|grid)/g,'$1old-$2');
+    const text=projects[current].cloneNode(true);
+    text.classList.add('departing');
+    text.inert=true;
+    text.setAttribute('aria-hidden','true');
+    $('.entries').append(text);
+    const fade=text.animate([{opacity:1,filter:'blur(0)'},{opacity:0,filter:'blur(8px)',transform:'translateY('+(-direction*10)+'px)'}],240);
+    fade.onfinish=fade.oncancel=()=>text.remove();
+    effects.push(fade);
+  }
   current=i;
   projects.forEach((entry,j)=>entry.hidden=i!==j);
   $('#count').textContent='0'+(i+1)+' / 0'+projects.length;
   art.setAttribute('aria-label',i===4?'Team Manager at IGT Solutions. Satisfaction metrics improved by 15% and retention outcomes increased by 11%. View details':'View work details');
-  $('.art svg').innerHTML=drawing([4,2,1,0,3][i]);
+  card.innerHTML=drawing([4,2,1,0,3][i]);
   tabs.forEach((b,j)=>b.setAttribute('aria-current',i===j));
-  stage.getAnimations().forEach(animation=>animation.cancel());
-  if(!still())stage.animate([{opacity:.25,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:490,easing:'ease-out'});
+  if(switching)reveal(i,old,direction);
 }
 art.onclick=$('.more').onclick=()=>{
   const entry=projects[current];
@@ -148,7 +282,10 @@ document.addEventListener('motionchange',()=>{
   aim=null;
   card.style.transform='';
   pointer.hidden=true;
-  stage.getAnimations().forEach(animation=>animation.cancel());
+  clearTimeout(settle);
+  title.classList.remove('rolling');
+  focusLetters();
+  clearSwitch();
 });
 
 // Measure before writing styles and leave the introduction alone outside its range.
@@ -159,36 +296,59 @@ function update(){
   const length=intro.offsetHeight-$('.pin').offsetHeight;
   const p=length?Math.min(1,Math.max(0,(offset-intro.offsetTop)/length)):1;
   const distance=travel(),start=work.offsetTop;
+  const rect=about.getBoundingClientRect();
+  const approach=still()?0:Math.max(0,Math.min(1,(rect.top+Math.min(rect.height*.5,innerHeight*.29)-innerHeight*.56)/(innerHeight*.55)));
+  about.style.setProperty('--approach',approach*approach);
+  if(lifted.length)focusLetters();
   root.classList.toggle('away',away);
   if(progress!==p){
     progress=p;
     intro.style.setProperty('--progress',p*100+'%');
     words.forEach((w,i)=>w.style.opacity=Math.min(1,Math.max(.15,p*2.1-i/words.length)));
   }
-  if(distance>0)show(Math.max(0,Math.min(projects.length-1,Math.floor((offset-start)*projects.length/distance))));
+  const position=distance>0?(offset-start)*projects.length/distance:0;
+  if(distance>0)show(Math.max(0,Math.min(projects.length-1,Math.floor(position))));
   else if(current<0)show(0);
+  if(!entered && offset>start-innerHeight*.55){
+    entered=true;
+    if(!still() && position<1)reveal(current);
+  }
+  if(distance>0 && !still()){
+    tabs[current].style.setProperty('--fill',Math.max(.04,Math.min(1,position-current)));
+  }else tabs[current].style.removeProperty('--fill');
 }
 addEventListener('scroll',update,{passive:true});
-addEventListener('resize',update);
+addEventListener('resize',()=>{centers=null;update()});
 root.classList.add('interactive');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 motion(!reduced.matches);
 reduced.addEventListener('change',e=>motion(!e.matches));
 
-let cursorFrame,cursorEvent;
+let cursorFrame,cursorEvent,release;
+document.addEventListener('pointerdown',e=>{
+  clearTimeout(release);
+  if(!modal.open && e.target.closest('.paper'))focusLetters(e);
+},{passive:true});
+for(const type of ['pointerup','pointercancel']){
+  document.addEventListener(type,e=>{
+    release=setTimeout(()=>focusLetters(e.pointerType==='mouse'?e:null),140);
+  },{passive:true});
+}
 document.addEventListener('pointermove',e=>{
+  if(e.pointerType==='mouse')clearTimeout(release);
   if(still()||modal.open||e.pointerType!=='mouse'){pointer.hidden=true;return}
   cursorEvent=e;
   if(cursorFrame)return;
   cursorFrame=requestAnimationFrame(()=>{
     cursorFrame=0;
     if(!cursorEvent||still()||modal.open)return;
+    focusLetters(cursorEvent);
     pointer.style.transform='translate3d('+cursorEvent.clientX+'px,'+cursorEvent.clientY+'px,0)';
     pointer.classList.toggle('over',!!cursorEvent.target.closest('a,button'));
     if(pointer.hidden)pointer.hidden=false;
   });
 },{passive:true});
-document.documentElement.onpointerleave=()=>{cursorEvent=null;pointer.hidden=true};
+document.documentElement.onpointerleave=()=>{cursorEvent=null;pointer.hidden=true;focusLetters()};
 const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');
 mark.setAttribute('viewBox','-200 -200 400 400');
 mark.setAttribute('aria-hidden','true');
